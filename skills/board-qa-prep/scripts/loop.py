@@ -9,15 +9,18 @@ Standard library only. Python 3.11 or later.
 
 from __future__ import annotations
 
-import hashlib
 import json
+import sys
 from pathlib import Path
 from typing import Any
 
-SCHEMA = "landing-loop/1"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from landing_engine import record as loop_record  # noqa: E402  (landing-engine, vendored unchanged; see VENDORED.json)
+from landing_engine.record import MAX_RECORD_BYTES, ORDER, SCHEMA, RecordError, figure, sha256  # noqa: E402, F401  (the shared record rules)
+
 KEY = "board_qa"
-# The record order (CONTRACT.md in landing-loop). A skill reads only keys earlier than its own.
-ORDER = ("portfolio", "decisions", "spec", "release", "cost", "evals", "landed", "signals", "postmortem", "board_qa")
+# The record order is the engine's (CONTRACT.md in landing-loop). A skill reads only keys earlier than its own.
 READS = ORDER[: ORDER.index(KEY)]
 # The skill that writes each key, for "run X" in an open question.
 WRITER = {
@@ -31,15 +34,6 @@ WRITER = {
     "signals": "customer-signal-digest",
     "postmortem": "postmortem",
 }
-MAX_RECORD_BYTES = 2_000_000
-
-
-class RecordError(ValueError):
-    """A loop record that cannot be used. Nothing is written when this is raised."""
-
-
-def sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def dumps(record: dict[str, Any]) -> str:
@@ -51,6 +45,8 @@ def load(path: Path) -> dict[str, Any]:
     """The record, refused if it is not a landing-loop/1 record."""
     if not path.exists():
         raise RecordError(f"{path} does not exist. Run the earlier loop steps first, or point at landing/<bet>.json.")
+    if path.resolve().parent.name != "landing":
+        raise RecordError(f"{path} is not in a landing/ folder. Point at landing/<bet>.json.")
     if path.stat().st_size > MAX_RECORD_BYTES:
         raise RecordError(f"{path} is over {MAX_RECORD_BYTES:,} bytes, so it is not a loop record.")
     try:
@@ -75,13 +71,6 @@ def brief_path(record_path: Path, record: dict[str, Any]) -> Path:
         return p
     folder = record_path.resolve().parent.parent
     return folder / p
-
-
-def figure(value: Any, unit: str, source: str, window_from: str | None, window_to: str | None, as_of: str) -> dict[str, Any]:
-    """One figure in the loop's shape. No figure without a source."""
-    if not source:
-        raise RecordError("a figure has no source. Every figure in the loop record needs one.")
-    return {"value": value, "unit": unit, "source": source, "window": {"from": window_from, "to": window_to}, "as_of": as_of}
 
 
 def is_figure(obj: Any) -> bool:
@@ -112,12 +101,7 @@ def figures_in(obj: Any, prefix: str = "") -> list[tuple[str, dict[str, Any]]]:
     return found
 
 
-def write(path: Path, record: dict[str, Any], board_qa: dict[str, Any]) -> Path:
-    """Write the board_qa key and nothing else. Every other key is kept as it was read."""
-    out = dict(record)
-    out[KEY] = board_qa
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(dumps(out), encoding="utf-8")
-    tmp.replace(path)
-    return path
+def write(path: Path, board_qa: dict[str, Any]) -> Path:
+    """Write the board_qa key and nothing else, through landing-engine's record writer. Every other key is kept."""
+    resolved = path.resolve()
+    return loop_record.write(resolved.parent.parent, resolved.stem, KEY, board_qa)

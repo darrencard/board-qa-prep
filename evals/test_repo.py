@@ -16,16 +16,16 @@ from _path import ACME, ROOT, SCRIPTS
 
 # isort: split
 import board_qa
-import landing_brief
 import render_html
 import svgkit
+from landing_engine import brief as landing_brief
 
 SKILL = SCRIPTS.parent
 OUTPUTS = ("board-qa-prep.html", "board-qa-prep.md", "landing/quote-drafting.json")
 TEXT = [
     p
     for p in ROOT.rglob("*")
-    if p.is_file() and p.suffix in {".md", ".py", ".json", ".toml", ".yml", ".html"} and not {".git", ".ruff_cache", "vendor"} & set(p.parts) and p.name != "landing_brief.py"
+    if p.is_file() and p.suffix in {".md", ".py", ".json", ".toml", ".yml", ".html"} and not {".git", ".ruff_cache", "vendor"} & set(p.parts) and "landing_engine" not in p.parts
 ]
 BANNED = re.compile(r"\b(AI-powered|unlock|supercharge|seamless|robust|get started|sign up|leverages?|leveraging)\b", re.I)
 # CSS keeps its own spelling (color:, color-scheme); prose does not.
@@ -314,7 +314,7 @@ class Visual(unittest.TestCase):
         self.assertIn("<span>Board Q&amp;A prep</span>", header)
         self.assertNotIn("board-qa-prep", header)
         self.assertIn("<code>board-qa-prep</code>", self.page.split("For your engineers", 1)[1])
-        self.assertIn("\nBoard Q&A prep v0.3.4.", self.md)
+        self.assertIn("\nBoard Q&A prep v0.3.5.", self.md)
 
     def test_the_standard_gap_under_the_heading(self):
         self.assertIn("Nothing in the project file answers it", self.page)
@@ -329,7 +329,7 @@ class Visual(unittest.TestCase):
         self.assertEqual(at, sorted(at))
         self.assertEqual(body.count('<div class="next">'), 1, "one next step leads the page")
         self.assertIn('<span class="o">Head of Product, Quoting squad</span><span class="d">before the board meeting</span>', body)
-        self.assertIn('<span>Board Q&amp;A prep</span><span>As of <span class="nw">2026-11-26</span></span><span>v0.3.4</span>', body)
+        self.assertIn('<span>Board Q&amp;A prep</span><span>As of <span class="nw">2026-11-26</span></span><span>v0.3.5</span>', body)
         self.assertNotIn("Book a call", body, "a sample is the skill's own output: no call to action")
 
 
@@ -348,8 +348,8 @@ class Versions(unittest.TestCase):
         project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
         skill = re.search(r'version: "([^"]+)"', (SKILL / "SKILL.md").read_text(encoding="utf-8")).group(1)
         log = re.search(r"^## (\S+), (\d{4}-\d{2}-\d{2})", (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"), re.M)
-        self.assertEqual({plugin, project, skill, board_qa.VERSION, log.group(1)}, {"0.3.4"})
-        self.assertEqual(log.group(2), "2026-11-27")
+        self.assertEqual({plugin, project, skill, board_qa.VERSION, log.group(1)}, {"0.3.5"})
+        self.assertEqual(log.group(2), "2026-12-02")
 
 
 class Pins(unittest.TestCase):
@@ -359,9 +359,15 @@ class Pins(unittest.TestCase):
         for rel, info in manifest["files"].items():
             self.assertEqual(hashlib.sha256((SKILL / rel).read_bytes()).hexdigest(), info["sha256"], rel)
 
-    def test_brief_parser_is_the_one_the_loop_shares(self):
-        digest = hashlib.sha256((SCRIPTS / "landing_brief.py").read_bytes()).hexdigest()
-        self.assertTrue(digest.startswith("2d13573543c74ebe"), digest)
+    def test_engine_matches_its_landing_engine_pin(self):
+        # Every skill in the loop pins the same engine, so the brief and the record are read one way.
+        pin = json.loads((SKILL / "VENDORED.json").read_text(encoding="utf-8"))["landing-engine"]
+        self.assertRegex(pin["commit"], r"^[0-9a-f]{40}$")
+        on_disk = {f"scripts/landing_engine/{p.name}" for p in (SCRIPTS / "landing_engine").glob("*.py")}
+        self.assertEqual(set(pin["files"]), on_disk, "run landing-engine tools/sync.py")
+        for rel, info in pin["files"].items():
+            self.assertEqual(hashlib.sha256((SKILL / rel).read_bytes()).hexdigest(), info["sha256"], f"{rel} changed; never edit it here")
+        self.assertFalse((SCRIPTS / "landing_brief.py").exists(), "the engine's brief parser replaces scripts/landing_brief.py")
 
     def test_a_broken_brief_lists_every_problem(self):
         with self.assertRaises(landing_brief.BriefError) as e:

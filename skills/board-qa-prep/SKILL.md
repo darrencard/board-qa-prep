@@ -4,7 +4,7 @@ description: Prepares a product or technology leader for the questions a board w
 license: MIT. See LICENSE in the repository root.
 metadata:
   author: Dacard
-  version: "0.3.4"
+  version: "0.3.5"
 ---
 
 # Board Q&A prep
