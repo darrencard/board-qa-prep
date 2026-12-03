@@ -39,12 +39,12 @@ if sys.version_info < (3, 11):  # noqa: UP036  (the floor, checked before anythi
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import check  # noqa: E402
-import landing_brief  # noqa: E402
 import loop  # noqa: E402
 import render_html  # noqa: E402
 from display import num, sig  # noqa: E402
+from landing_engine import brief as landing_brief  # noqa: E402  (landing-engine, vendored unchanged; see VENDORED.json)
 
-VERSION = "0.3.4"
+VERSION = "0.3.5"
 TOOL = f"board-qa-prep {VERSION}"
 DEFAULT_DUE = "before the board meeting"
 MAX_PAST_BYTES = 200_000
@@ -677,7 +677,7 @@ def guarded_save(path: Path, record: dict[str, Any], key: dict[str, Any]) -> lis
     """Save the key only when the check passes. Returns the errors (empty when saved)."""
     errors = check.check({**record, loop.KEY: key})
     if not errors:
-        loop.write(path, record, key)
+        loop.write(path, key)
     return errors
 
 

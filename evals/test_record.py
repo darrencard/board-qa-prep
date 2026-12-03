@@ -348,6 +348,15 @@ class DecisionsMade(unittest.TestCase):
             w.close()
 
 
+class RecordInALandingFolder(unittest.TestCase):
+    def test_a_record_outside_a_landing_folder_is_refused(self):
+        with tempfile.TemporaryDirectory() as t:
+            p = Path(t) / "quote-drafting.json"
+            p.write_text(json.dumps({"schema": "landing-loop/1", "bet": "quote-drafting", "brief": {"path": "b.md"}}), encoding="utf-8")
+            with self.assertRaises(loop.RecordError):
+                loop.load(p)
+
+
 class FailureSafe(unittest.TestCase):
     def test_a_render_failure_writes_nothing(self):
         w = Work()
